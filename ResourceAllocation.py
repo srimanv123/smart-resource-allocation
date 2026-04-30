@@ -1,257 +1,88 @@
-import heapq
+import tkinter as tk
+from tkinter import messagebox
 
-# =========================
-# SMART RESOURCE ALLOCATION SYSTEM
-# Corrected Version
-# =========================
+# Store tasks
+tasks = []
 
-tasks = []          # Max Priority Queue
-resources = {}      # Resource storage
-timer = 0           # Arrival order
-
-
-# -------------------------
-# Add Resource
-# -------------------------
-def add_resource():
-    try:
-        rid = int(input("Enter Resource ID: "))
-    except ValueError:
-        print("Invalid ID!")
-        return
-
-    name = input("Enter Resource Name: ")
-    rtype = input("Enter Type (CPU/LAB/STAFF): ").upper()
-
-    resources[rid] = {
-        "id": rid,
-        "name": name,
-        "type": rtype,
-        "available": True,
-        "load": 0,
-        "completed": 0
-    }
-
-    print("Resource Added Successfully!")
-
-
-# -------------------------
-# Add Task
-# -------------------------
+# Add task
 def add_task():
-    global timer
-
     try:
-        tid = int(input("Enter Task ID: "))
-        priority = int(input("Enter Priority (1-10): "))
-        duration = int(input("Enter Duration (hours): "))
-    except ValueError:
-        print("Invalid input!")
-        return
+        start = int(start_entry.get())
+        end = int(end_entry.get())
 
-    name = input("Enter Task Name: ")
-    ttype = input("Enter Required Type (CPU/LAB/STAFF): ").upper()
+        if start >= end:
+            messagebox.showerror("Error", "Start time must be less than end time")
+            return
 
-    timer += 1
+        tasks.append((start, end))
+        listbox.insert(tk.END, f"Task {len(tasks)}: ({start}, {end})")
 
-    heapq.heappush(tasks, (-priority, timer, {
-        "id": tid,
-        "name": name,
-        "priority": priority,
-        "duration": duration,
-        "type": ttype
-    }))
+        start_entry.delete(0, tk.END)
+        end_entry.delete(0, tk.END)
 
-    print("Task Added Successfully!")
+    except:
+        messagebox.showerror("Error", "Please enter valid numbers")
 
-
-# -------------------------
-# Best Resource
-# -------------------------
-def best_resource(req_type):
-    selected = None
-    min_load = float("inf")
-
-    for r in resources.values():
-        if r["available"] and r["type"] == req_type:
-            if r["load"] < min_load:
-                min_load = r["load"]
-                selected = r
-
-    return selected
-
-
-# -------------------------
-# Allocate Task
-# -------------------------
-def allocate_task():
-    global timer
-
+# Run greedy algorithm
+def schedule_tasks():
     if not tasks:
-        print("No Pending Tasks!")
+        messagebox.showinfo("Info", "No tasks added")
         return
 
-    _, _, task = heapq.heappop(tasks)
+    # Sort by end time
+    sorted_tasks = sorted(tasks, key=lambda x: x[1])
 
-    resource = best_resource(task["type"])
+    selected = []
+    last_end = -1
 
-    if not resource:
-        print("No Matching Resource Available!")
+    for task in sorted_tasks:
+        if task[0] >= last_end:
+            selected.append(task)
+            last_end = task[1]
 
-        # FIX: increment timer before reinsert
-        timer += 1
-        heapq.heappush(tasks, (-task["priority"], timer, task))
-        return
+    # Display result
+    result_text.delete("1.0", tk.END)
+    result_text.insert(tk.END, "Selected Tasks:\n")
 
-    # Assign resource
-    resource["load"] += task["duration"]
-    resource["completed"] += 1
-    resource["available"] = False  # FIX: mark busy
+    for i, t in enumerate(selected):
+        result_text.insert(tk.END, f"Task {i+1}: ({t[0]}, {t[1]})\n")
 
-    print("\n===== ALLOCATION SUCCESS =====")
-    print("Task:", task["name"])
-    print("Priority:", task["priority"])
-    print("Assigned To:", resource["name"])
-    print("Type:", resource["type"])
+    result_text.insert(tk.END, f"\nTotal Tasks Selected: {len(selected)}")
 
-    with open("history.txt", "a") as file:
-        file.write(
-            f'Task {task["name"]} -> {resource["name"]} ({task["duration"]} hrs)\n'
-        )
+# Clear all
+def clear_tasks():
+    tasks.clear()
+    listbox.delete(0, tk.END)
+    result_text.delete("1.0", tk.END)
 
+# GUI window
+root = tk.Tk()
+root.title("Optimal Task Scheduler (Greedy)")
+root.geometry("500x500")
 
-# -------------------------
-# Release Resource
-# -------------------------
-def release_resource():
-    try:
-        rid = int(input("Enter Resource ID: "))
-    except ValueError:
-        print("Invalid ID!")
-        return
+# Input fields
+tk.Label(root, text="Start Time").pack()
+start_entry = tk.Entry(root)
+start_entry.pack()
 
-    if rid in resources:
-        resources[rid]["available"] = True
+tk.Label(root, text="End Time").pack()
+end_entry = tk.Entry(root)
+end_entry.pack()
 
-        # Optional: simulate load reduction
-        resources[rid]["load"] = max(0, resources[rid]["load"] - 1)
+# Buttons
+tk.Button(root, text="Add Task", command=add_task).pack(pady=5)
+tk.Button(root, text="Schedule Tasks", command=schedule_tasks).pack(pady=5)
+tk.Button(root, text="Clear", command=clear_tasks).pack(pady=5)
 
-        print("Resource Released Successfully!")
-    else:
-        print("Resource Not Found!")
+# Task list
+tk.Label(root, text="Tasks List").pack()
+listbox = tk.Listbox(root, width=50)
+listbox.pack()
 
+# Result box
+tk.Label(root, text="Result").pack()
+result_text = tk.Text(root, height=10, width=50)
+result_text.pack()
 
-# -------------------------
-# Maintenance Mode
-# -------------------------
-def maintenance():
-    try:
-        rid = int(input("Enter Resource ID: "))
-    except ValueError:
-        print("Invalid ID!")
-        return
-
-    if rid in resources:
-        resources[rid]["available"] = False
-        print("Marked Under Maintenance!")
-    else:
-        print("Resource Not Found!")
-
-
-# -------------------------
-# Show Tasks
-# -------------------------
-def show_tasks():
-    if not tasks:
-        print("No Pending Tasks!")
-        return
-
-    print("\n===== TASK QUEUE =====")
-
-    for item in sorted(tasks):
-        task = item[2]
-        print(
-            f'ID:{task["id"]} '
-            f'Name:{task["name"]} '
-            f'Priority:{task["priority"]} '
-            f'Type:{task["type"]} '
-            f'Duration:{task["duration"]} hrs'
-        )
-
-
-# -------------------------
-# Show Resources
-# -------------------------
-def show_resources():
-    print("\n===== RESOURCES =====")
-
-    for r in resources.values():
-        status = "Free" if r["available"] else "Busy/Maintenance"
-
-        print(
-            f'ID:{r["id"]} '
-            f'Name:{r["name"]} '
-            f'Type:{r["type"]} '
-            f'Load:{r["load"]} '
-            f'Completed:{r["completed"]} '
-            f'Status:{status}'
-        )
-
-
-# -------------------------
-# Analytics
-# -------------------------
-def analytics():
-    total_load = sum(r["load"] for r in resources.values())
-    total_completed = sum(r["completed"] for r in resources.values())
-
-    print("\n===== ANALYTICS =====")
-    print("Total Resources:", len(resources))
-    print("Pending Tasks:", len(tasks))
-    print("Total Load Hours:", total_load)
-    print("Completed Tasks:", total_completed)
-
-
-# -------------------------
-# Main Menu
-# -------------------------
-def main():
-    while True:
-        print("\n====== SMART RESOURCE ALLOCATION SYSTEM ======")
-        print("1. Add Resource")
-        print("2. Add Task")
-        print("3. Allocate Task")
-        print("4. Release Resource")
-        print("5. Maintenance Mode")
-        print("6. Show Tasks")
-        print("7. Show Resources")
-        print("8. Analytics Dashboard")
-        print("9. Exit")
-
-        choice = input("Enter Choice: ")
-
-        if choice == "1":
-            add_resource()
-        elif choice == "2":
-            add_task()
-        elif choice == "3":
-            allocate_task()
-        elif choice == "4":
-            release_resource()
-        elif choice == "5":
-            maintenance()
-        elif choice == "6":
-            show_tasks()
-        elif choice == "7":
-            show_resources()
-        elif choice == "8":
-            analytics()
-        elif choice == "9":
-            print("Thank You!")
-            break
-        else:
-            print("Invalid Choice!")
-
-
-if __name__ == "__main__":
-    main()
+# Run app
+root.mainloop()
